@@ -1,0 +1,93 @@
+# NTU RGB+D 时空图卷积(GCN)骨架Tokenizer训练配置 - 1-Part Whole-Body 基线版本
+# 用途: 作为 ablation baseline 证明强行全局量化会导致可怕的“码本坍塌”。
+
+optimizer: {
+  type: AdamW,
+  kwargs: {
+    lr: 0.0008,
+    weight_decay: 0.0001
+  }
+}
+
+scheduler: {
+  type: CosineAnnealingWarmRestarts,
+  kwargs: {
+    T_0: 30,
+    T_mult: 1,
+    eta_min: 0.00001
+  }
+}
+
+kldweight: {
+  start: 0.5,
+  target: 2.0,
+  ntime: 25000,
+  decay_start_epoch: 50,
+  decay_target: 1.0
+}
+
+# 数据集配置 - 保持 augment: True 以学习旋转不变性，但通过 Context-Aware Grouping 解决局部歧义
+dataset: {
+  train: { 
+    _base_: cfgs/dataset_configs/NTU_skeleton_raw.yaml, 
+    others: {
+      subset: 'train',
+      npoints: 25,
+      normalize: true,
+      bs: 2
+    }
+  },
+  val: { 
+    _base_: cfgs/dataset_configs/NTU_skeleton_raw.yaml, 
+    others: {
+      subset: 'val',
+      npoints: 25,
+      normalize: true,
+      bs: 2
+    }
+  },
+  test: {
+    _base_: cfgs/dataset_configs/NTU_skeleton_raw.yaml,
+    others: {
+      subset: 'test',
+      npoints: 25,
+      normalize: true,
+      bs: 2
+    }
+  }
+}
+
+# model: {
+#   NAME: GCNSkeletonTokenizer_1p, 
+#   num_joints: 25,
+#   num_tokens: 1024, # 对齐小基线总容量 1024
+#   token_dim: 256,
+#   temporal_length: 1,
+#   tokens_per_group: 1024, 
+#   group_token_dim: 128,
+#   tokens_config: {
+#     whole_body: 1024  # 全身使用 1024 个 token
+#   }
+# }
+# 请修改 yaml 文件的 model 块
+model: {
+  NAME: GCNSkeletonTokenizer_1p, 
+  num_joints: 25,
+  num_tokens: 512,          # 严格对标 MotionGPT 的全局容量 K=512
+  token_dim: 512,           # 全局特征输出维度 D=512
+  temporal_length: 1,
+  tokens_per_group: 512, 
+  group_token_dim: 512,     # 全局组的量化维度 D=512 (对齐 MotionGPT)
+  tokens_config: {
+    whole_body: 512         # 所有的 512 个 Token 全部塞给全局！不作任何解耦！
+  }
+}
+
+total_bs: 4
+step_per_update: 4
+max_epoch: 150
+use_gpu: true
+val_freq: 10
+num_workers: 0
+seed: 2021
+consider_metric: CDL1
